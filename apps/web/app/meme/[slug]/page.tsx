@@ -14,12 +14,12 @@ export const revalidate = 86400; // ISR: 24 hours
 
 export async function generateStaticParams() {
   try {
-    const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/v1/memes?limit=50`, {
+    const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000'}/api/v1/memes?limit=500`, {
       next: { revalidate: 3600 },
     });
     if (!res.ok) return [];
     const data = await res.json();
-    const memes = Array.isArray(data) ? data : (data.memes || data.results || []);
+    const memes = Array.isArray(data) ? data : (data.items || data.memes || data.results || []);
     return memes.filter((m: any) => m.slug).map((m: any) => ({ slug: m.slug }));
   } catch {
     return [];

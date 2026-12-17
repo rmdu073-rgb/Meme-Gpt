@@ -12,6 +12,8 @@
     "test:frontend": "cd frontend && npm test",
     "build:frontend": "cd frontend && npm run build",
     "build:web": "cd apps/web && npm run build",
+    "build": "npm --prefix frontend run build",
+    "vercel-build": "npm --prefix frontend run build",
     "setup": "python scripts/setup.py",
     "check": "python scripts/check_env.py",
     "seed": "cd backend && python seed.py",

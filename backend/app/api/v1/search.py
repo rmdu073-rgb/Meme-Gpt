@@ -112,7 +112,8 @@ async def search_memes_endpoint(
     if not is_valid_input(raw_query) or len(raw_query.strip()) == 0:
         raise HTTPException(status_code=422, detail="Query must be between 1 and 2000 characters")
 
-    fmt_pref = body.format_preference or "gif"
+    # "any" by default: format is a ranking preference, never a silent filter.
+    fmt_pref = body.format_preference or "any"
     limit = min(max(body.limit, 1), 20)
 
     categories_filter = body.filters.categories if body.filters else None
@@ -151,7 +152,13 @@ async def search_memes_endpoint(
         result["cached"] = False
 
     query_id = result.get("query_id") or f"q_{hashlib.md5(f'{raw_query}:{fmt_pref}'.encode('utf-8')).hexdigest()[:8]}"
-    detected_emotion = result.get("detectedEmotion") or result.get("intent", {}).get("primary_emotion") or "relatable"
+    emotion_info = result.get("emotion") if isinstance(result.get("emotion"), dict) else {}
+    detected_emotion = (
+        result.get("detectedEmotion")
+        or emotion_info.get("primary")
+        or (result.get("intent") or {}).get("primary_emotion")
+        or "relatable"
+    )
     latency_ms = int(result.get("latencyMs", result.get("response_time_ms", 0)))
     is_cached = result.get("cached", False)
 

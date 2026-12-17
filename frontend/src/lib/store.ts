@@ -21,7 +21,7 @@ interface SearchState {
 
 export const useSearchStore = create<SearchState>((set) => ({
   query: '',
-  formatPreference: 'gif',
+  formatPreference: 'any',
   results: [],
   isSearching: false,
   detectedEmotion: '',

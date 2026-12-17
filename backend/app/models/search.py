@@ -39,8 +39,8 @@ class SearchRequest(BaseModel):
         description="Natural language search query"
     )
     format_preference: Optional[str] = Field(
-        "gif",
-        description="Preferred meme format: gif, image, video, webp, any"
+        "any",
+        description="Preferred meme format: gif, image, video, webp, any (a ranking boost, not a filter)"
     )
     nsfw: bool = Field(False, description="Include NSFW results")
     limit: int = Field(5, ge=1, le=20, description="Number of results to return")

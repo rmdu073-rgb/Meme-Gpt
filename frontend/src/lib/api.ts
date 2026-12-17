@@ -7,10 +7,19 @@ import type { Meme, MemeMatch, MemeRecord, MemeSearchResult } from "@/types";
 export type { Meme, MemeMatch, MemeRecord, MemeSearchResult };
 export type MemeResult = MemeMatch;
 
-const RAW_API_BASE =
+const ENV_API_URL =
   (typeof import.meta !== "undefined" && import.meta.env?.VITE_API_URL) ||
-  (typeof globalThis !== "undefined" && (globalThis as any).process?.env?.NEXT_PUBLIC_API_URL) ||
-  "http://localhost:8000";
+  (typeof globalThis !== "undefined" && (globalThis as any).process?.env?.NEXT_PUBLIC_API_URL);
+
+const IS_PROD =
+  typeof import.meta !== "undefined" && Boolean(import.meta.env?.PROD);
+
+const RAW_API_BASE =
+  ENV_API_URL !== undefined && ENV_API_URL !== ""
+    ? ENV_API_URL
+    : IS_PROD
+    ? ""
+    : "http://localhost:8000";
 
 export const API_BASE = RAW_API_BASE.replace(/\/+$/, "").replace(/\/api(?:\/v1)?$/i, "");
 
@@ -175,21 +184,21 @@ export const api = {
   // ── v1 API Specification Endpoints ──────────────────────────────────────────
   search: (
     query: string,
-    formatOrOptions: string | { format?: string; limit?: number; nsfw?: boolean; filters?: { categories?: string[]; exclude_ids?: string[] } } = "gif",
+    formatOrOptions: string | { format?: string; limit?: number; nsfw?: boolean; filters?: { categories?: string[]; exclude_ids?: string[] } } = "any",
     limitParam: number = 5
   ) => {
-    let format = "gif";
+    let format = "any";
     let limit = limitParam;
     let nsfw = false;
     let filters: { categories?: string[]; exclude_ids?: string[] } | undefined = undefined;
 
     if (typeof formatOrOptions === "object" && formatOrOptions !== null) {
-      format = formatOrOptions.format || "gif";
+      format = formatOrOptions.format || "any";
       limit = formatOrOptions.limit ?? limitParam;
       nsfw = formatOrOptions.nsfw ?? false;
       filters = formatOrOptions.filters;
     } else if (typeof formatOrOptions === "string") {
-      format = formatOrOptions || "gif";
+      format = formatOrOptions || "any";
     }
 
     const payload: Record<string, any> = {

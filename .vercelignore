@@ -1,0 +1,45 @@
+# VCS & Local Caches
+.git
+.github
+.vscode
+.ruff_cache
+.pytest_cache
+__pycache__
+*.pyc
+*.pyo
+.coverage
+logs
+*.log
+
+# Node & Build Caches (Vercel runs installCommand/buildCommand fresh)
+node_modules
+frontend/node_modules
+frontend/dist
+apps/web/node_modules
+apps/web/.next
+apps/mobile
+
+# Heavy Local ML / DB / Dev Assets (not needed or exceed 250 MB serverless limit)
+backend/model_cache
+model_cache
+backend/qdrant_storage
+qdrant_storage
+backend/memegpt.db
+backend/memegpt.db-shm
+backend/memegpt.db-wal
+backend/data/raw
+backend/tests
+backend/.pytest_cache
+backend/requirements-dev.txt
+backend/evaluate.py
+backend/generate_embeddings.py
+backend/locustfile.py
+
+# Documentation & Planning Corpora
+md files
+project-vision
+docs
+.planning
+AUDIT-REPORT-*.md
+GAP-ANALYSIS-*.md
+CONTRIBUTING.md

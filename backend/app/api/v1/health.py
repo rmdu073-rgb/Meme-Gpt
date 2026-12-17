@@ -94,6 +94,20 @@ def health_check(request: Request = None, response: Response = None, db: Session
 
     cache_stats = query_cache.stats()
 
+    # Which embedding backend actually serves queries, and therefore which
+    # retrieval mode users get: ANN over vectors, in-process semantic, or keyword.
+    try:
+        from app.services.embedding_service import text_model_backend
+        embedding_backend = text_model_backend()
+    except Exception:
+        embedding_backend = "none"
+    if embedding_backend == "none":
+        retrieval_mode = "keyword"
+    elif qdrant_status == "connected":
+        retrieval_mode = "vector"
+    else:
+        retrieval_mode = "semantic"
+
     return {
         "status": overall_status,
         "service": "MemeGPT FastAPI Backend",
@@ -105,6 +119,8 @@ def health_check(request: Request = None, response: Response = None, db: Session
         "uptimeSeconds": uptime_sec,
         "memeCount": meme_count,
         "modelsLoaded": models_loaded,
+        "embeddingBackend": embedding_backend,
+        "retrieval": retrieval_mode,
         "models": {
             "text_model": "loaded" if models_loaded else "deferred",
             "emotion": "loaded" if models_loaded else "deferred",

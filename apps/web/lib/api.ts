@@ -5,7 +5,11 @@
  * Supports both the v2 (SearchResponse) and v1 (analyze) response formats.
  */
 
-const API_BASE = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000');
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_URL ||
+  (typeof window !== 'undefined' && process.env.NODE_ENV === 'production'
+    ? ''
+    : 'http://localhost:8000');
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -156,8 +160,8 @@ function normalizeResult(raw: any): MemeResult {
 export async function searchMemes(req: SearchRequest, signal?: AbortSignal): Promise<SearchResponse> {
   const payload: Record<string, any> = {
     query: req.query,
-    format_preference: req.format_preference ?? 'gif',
-    formatPreference: req.format_preference ?? 'gif',
+    format_preference: req.format_preference ?? 'any',
+    formatPreference: req.format_preference ?? 'any',
     nsfw: req.nsfw ?? false,
     limit: req.limit ?? 5,
   };

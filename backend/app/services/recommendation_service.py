@@ -118,18 +118,26 @@ async def recommend(
     # ── 6. Multimodal Vector search (~50ms, AI-01) ─────────────────────────
     # ``query_text`` lets the in-process fallback apply lexical overlap when no
     # vector server is reachable, instead of returning a popularity dump.
+    # Format is a *preference*, not a filter: retrieve across every format and
+    # union in the best matches that carry the preferred format. Rerank then
+    # applies the format boost. Hard-filtering on format collapsed every query
+    # onto the handful of memes that have a GIF (GAP-REPORT G1).
     top_k = max(15, limit * 3)
-    candidates = search_service.multimodal_vector_search(
+    search_kwargs = dict(
         query_vector=query_vector,
         clip_text_vector=clip_text_vector,
         emotion=emotion.get("primary", ""),
-        format_pref=format_pref,
         nsfw=nsfw,
         top_k=top_k,
         query_text=clean_text,
         categories=categories,
         exclude_ids=exclude_ids,
     )
+    candidates = search_service.multimodal_vector_search(format_pref="any", **search_kwargs)
+    if format_pref in ("gif", "video", "mp4"):
+        seen_ids = {c.get("id") for c in candidates}
+        preferred = search_service.multimodal_vector_search(format_pref=format_pref, **search_kwargs)
+        candidates.extend(c for c in preferred if c.get("id") not in seen_ids)
 
     # ── 6b. Enrich candidates with full meme data from DB ──────────────────
     if memes_from_db:
@@ -143,14 +151,20 @@ async def recommend(
     # ── 6c. Fallback: if vector search returns too few, use DB memes ──────
     if len(candidates) < 3 and memes_from_db:
         logger.debug("Vector search returned few results, augmenting with DB memes")
-        candidates = _augment_from_db(candidates, memes_from_db, query_vector)
+        candidates = _augment_from_db(
+            candidates,
+            memes_from_db,
+            query_vector,
+            format_pref=format_pref,
+            nsfw=nsfw,
+        )
 
     # If still no candidates, pull directly from DB
     if not candidates:
         candidates = search_service._db_fallback_search(max(10, limit), nsfw=nsfw)
 
     # ── 7. Re-rank (~10ms) ─────────────────────────────────────────────────
-    final_results = rerank_service.rerank(candidates, intent, emotion, format_pref)
+    final_results = rerank_service.rerank(candidates, intent, emotion, format_pref, limit=max(limit, 5))
 
     # ── 7b. Personalised Re-ranking from Feedback (AI-06) ──────────────────
     if session_id and final_results:
@@ -315,22 +329,36 @@ def _augment_from_db(
     candidates: list[dict],
     memes: list[dict],
     query_vector: list[float],
+    format_pref: str = "any",
+    nsfw: bool = False,
 ) -> list[dict]:
     """Augment sparse vector results with cosine-ranked database memes.
 
-    Previously this scored the extra candidates by popularity and ignored
-    ``query_vector`` entirely, so padding the candidate list made results
-    *less* relevant. The vector is now actually used.
+    Respects NSFW and format constraints when matching candidates exist so
+    ``format_pref="gif"`` queries are not polluted by static-only memes.
     """
     from app.services import embedding_service
 
     existing_ids = {c.get("id") for c in candidates}
     dense_available = embedding_service.is_text_model_loaded()
 
-    for meme in memes:
+    eligible = [
+        m for m in memes
+        if m.get("id", "") not in existing_ids
+        and (nsfw or not (m.get("nsfw") or m.get("is_nsfw")))
+        and str(m.get("moderation_status") or "approved") != "removed"
+    ]
+    if format_pref == "gif":
+        fmt_matches = [m for m in eligible if m.get("gif_url") or m.get("gif_ref") or m.get("gifRef")]
+        if fmt_matches:
+            eligible = fmt_matches
+    elif format_pref in ("video", "mp4"):
+        fmt_matches = [m for m in eligible if m.get("mp4_url") or m.get("video_ref") or m.get("videoRef")]
+        if fmt_matches:
+            eligible = fmt_matches
+
+    for meme in eligible:
         meme_id = meme.get("id", "")
-        if meme_id in existing_ids:
-            continue
 
         if dense_available and query_vector:
             meme_vector = embedding_service.embed_meme(meme)

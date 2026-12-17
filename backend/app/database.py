@@ -41,7 +41,7 @@ from sqlalchemy import (
 from sqlalchemy.orm import DeclarativeBase, Session, relationship, sessionmaker
 from sqlalchemy.ext.hybrid import hybrid_property
 
-from app.config import DATABASE_URL, DB_PATH
+from app.config import DATABASE_URL, DB_PATH, DATA_DIR
 
 logger = logging.getLogger("memegpt.database")
 
@@ -800,6 +800,62 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
+def seed_from_json_if_empty(db: Optional[Session] = None) -> int:
+    """Populate the ``memes`` table from ``data/memes.json`` when empty.
+
+    In serverless environments (Vercel) the git-ignored ``memegpt.db`` is not
+    bundled and fresh Postgres/ephemeral SQLite databases start empty. Seeding
+    from the tracked ``memes.json`` catalog makes every cold start functional.
+    """
+    memes_path = DATA_DIR / "memes.json"
+    if not memes_path.exists():
+        return 0
+
+    own_session = db is None
+    session = db or SessionLocal()
+    try:
+        if session.query(Meme).count() > 0:
+            return 0
+        raw_items = json.loads(memes_path.read_text(encoding="utf-8"))
+        if not isinstance(raw_items, list) or not raw_items:
+            return 0
+
+        valid_cols = set(Meme.__table__.columns.keys())
+        seen_slugs: set[str] = set()
+        objs = []
+        for item in raw_items:
+            if not isinstance(item, dict) or not item.get("name"):
+                continue
+            slug = item.get("slug") or re.sub(
+                r"[^a-z0-9\s-]", "", str(item["name"]).lower()
+            ).strip().replace(" ", "-")[:180]
+            if not slug:
+                slug = str(uuid.uuid4())[:8]
+            if slug in seen_slugs:
+                slug = f"{slug[:170]}-{str(uuid.uuid4())[:6]}"
+            seen_slugs.add(slug)
+
+            row_data = {k: v for k, v in item.items() if k in valid_cols}
+            row_data.setdefault("id", str(uuid.uuid4()))
+            row_data["slug"] = slug
+            if "keywords" in row_data and not isinstance(row_data["keywords"], (list, str)):
+                row_data["keywords"] = []
+            objs.append(Meme(**row_data))
+
+        if objs:
+            session.add_all(objs)
+            session.commit()
+            logger.info("Auto-seeded %d memes from %s", len(objs), memes_path.name)
+        return len(objs)
+    except Exception as e:
+        logger.warning("Auto-seed from %s failed: %s", memes_path.name, e)
+        session.rollback()
+        return 0
+    finally:
+        if own_session:
+            session.close()
+
+
 def init_db(drop_all: bool = False) -> None:
     """Create all tables (optionally removing previous) and ensure missing columns are added."""
     if drop_all:
@@ -838,6 +894,11 @@ def init_db(drop_all: bool = False) -> None:
             if "favourite_categories" not in existing_user_cols:
                 conn.exec_driver_sql("ALTER TABLE users ADD COLUMN favourite_categories JSON DEFAULT '[]'")
             conn.commit()
+
+    import os
+    app_env = os.getenv("APP_ENV", "development").strip().lower()
+    if not drop_all and app_env not in ("test", "testing", "ci"):
+        seed_from_json_if_empty()
 
 
 def bulk_insert_memes(items: Sequence[dict]) -> int:

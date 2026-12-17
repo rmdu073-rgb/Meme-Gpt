@@ -4,6 +4,7 @@ import { api, Meme } from "../api";
 import { Icon } from "./Icon";
 import { soundFx } from "../lib/audio";
 import { recordRecentView } from "../lib/storage";
+import { MemeMedia, collectMediaCandidates } from "./MemeMedia";
 
 export interface MemeDetailProps {
   slug: string;
@@ -15,7 +16,7 @@ export function MemeDetail({ slug, onBack, onToast }: MemeDetailProps) {
   const [meme, setMeme] = useState<Meme | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [selectedFormat, setSelectedFormat] = useState<"image" | "gif" | "video" | "webp">("gif");
+  const [selectedFormat, setSelectedFormat] = useState<"image" | "gif" | "video" | "webp">("image");
 
   useEffect(() => {
     let isMounted = true;
@@ -100,18 +101,7 @@ export function MemeDetail({ slug, onBack, onToast }: MemeDetailProps) {
     );
   }
 
-  const mediaUrl =
-    meme.formats?.[selectedFormat] ||
-    (selectedFormat === "video" ? meme.videoRef : undefined) ||
-    meme.formats?.image ||
-    meme.formats?.gif ||
-    meme.imageRef ||
-    meme.gifRef ||
-    meme.videoRef;
-  const isVideoMedia =
-    Boolean(mediaUrl) &&
-    (/\.(mp4|webm|mov)(\?.*)?$/i.test(mediaUrl!) ||
-      (selectedFormat === "video" && mediaUrl === (meme.formats?.video || meme.videoRef)));
+  const mediaUrl = collectMediaCandidates(meme, selectedFormat)[0];
 
   return (
     <motion.div
@@ -202,30 +192,12 @@ export function MemeDetail({ slug, onBack, onToast }: MemeDetailProps) {
             border: "1px solid var(--border-subtle)",
           }}
         >
-          {mediaUrl ? (
-            isVideoMedia ? (
-              <video
-                src={mediaUrl}
-                controls
-                muted
-                loop
-                playsInline
-                autoPlay
-                aria-label={meme.name}
-                style={{ maxHeight: "450px", maxWidth: "100%", objectFit: "contain", borderRadius: "var(--radius-xs)" }}
-              />
-            ) : (
-              <img
-                src={mediaUrl}
-                alt={meme.name}
-                loading="lazy"
-                decoding="async"
-                style={{ maxHeight: "450px", maxWidth: "100%", objectFit: "contain", borderRadius: "var(--radius-xs)" }}
-              />
-            )
-          ) : (
-            <span style={{ color: "var(--text-muted)" }}>Preview unavailable</span>
-          )}
+          <MemeMedia
+            meme={meme}
+            selectedFormat={selectedFormat}
+            style={{ maxHeight: "450px", maxWidth: "100%", objectFit: "contain", borderRadius: "var(--radius-xs)" }}
+            fallbackHeight="240px"
+          />
         </div>
 
         {/* Format Selector & Download Toolbar */}

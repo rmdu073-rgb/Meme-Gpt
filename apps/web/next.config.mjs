@@ -6,15 +6,29 @@ const nextConfig = {
       { protocol: 'https', hostname: 'cdn.memegpt.com' },
       { protocol: 'https', hostname: '*.r2.dev' },
       { protocol: 'https', hostname: 'i.imgflip.com' },
+      { protocol: 'https', hostname: 'imgflip.com' },
+      { protocol: 'https', hostname: '*.imgflip.com' },
       { protocol: 'https', hostname: 'media.giphy.com' },
+      { protocol: 'https', hostname: '*.giphy.com' },
       { protocol: 'https', hostname: 'media.tenor.com' },
       { protocol: 'https', hostname: 'media1.tenor.com' },
+      { protocol: 'https', hostname: '*.tenor.com' },
       { protocol: 'http', hostname: 'localhost' },
     ],
 
   },
 
   async rewrites() {
+    // In production the browser calls same-origin /api/v1/* (lib/api.ts falls
+    // back to ''), and this rewrite forwards it to the FastAPI deployment named
+    // by NEXT_PUBLIC_API_URL. Without the variable there is no backend to reach.
+    const backend = process.env.NEXT_PUBLIC_API_URL;
+    if (backend) {
+      return [
+        { source: '/api/v1/:path*', destination: `${backend}/api/v1/:path*` },
+        { source: '/api/proxy/:path*', destination: `${backend}/api/:path*` },
+      ];
+    }
     // Proxy /api/proxy/* → FastAPI backend during development
     return [
       {

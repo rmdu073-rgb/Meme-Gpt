@@ -2,6 +2,7 @@ import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { api, getSessionId, type MemeRecord } from "../api";
 import { Icon, type IconName } from "./Icon";
+import { MemeMedia } from "./MemeMedia";
 import {
   copyMemeToClipboard as execCopyMeme,
   downloadMeme as execDownloadMeme,
@@ -258,14 +259,6 @@ export function TrendingTab({ onToast }: { onToast: (m: string) => void }) {
         <div className="card-grid">
           {memes.map((meme, idx) => {
             const currentFmt = formatMap[meme.id] || "image";
-            const mediaUrl =
-              meme.formats?.[currentFmt] ||
-              meme.formats?.image ||
-              meme.formats?.gif ||
-              meme.preview_url ||
-              meme.imageRef ||
-              meme.gifRef;
-
             const isTop3 = idx < 3;
             const rankLabel = idx === 0 ? "#1 Top Viral" : idx === 1 ? "#2 Trending" : idx === 2 ? "#3 Rising" : `#${idx + 1}`;
 
@@ -333,17 +326,9 @@ export function TrendingTab({ onToast }: { onToast: (m: string) => void }) {
                     </p>
                   )}
 
-                  {mediaUrl && (
-                    <div className="card-media-box">
-                      <img
-                        src={mediaUrl}
-                        alt={meme.name}
-                        loading="lazy"
-                        decoding="async"
-                        onError={(e) => { (e.target as HTMLElement).style.display = "none"; }}
-                      />
-                    </div>
-                  )}
+                  <div className="card-media-box">
+                    <MemeMedia meme={meme} selectedFormat={currentFmt} />
+                  </div>
 
                   {/* Format Pills */}
                   <div

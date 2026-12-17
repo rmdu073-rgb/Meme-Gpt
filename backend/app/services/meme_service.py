@@ -48,12 +48,15 @@ def format_meme_detail_response(meme: Meme, db: Optional[Session] = None) -> dic
     # Emotions heuristic from keywords or default
     emotions = ["relatable", "funny"]
 
-    # Formats dictionary
+    # Formats dictionary — never fabricate non-existent cdn.memegpt.com paths
+    image_url = meme.image_url or meme.image_ref
+    gif_url = meme.gif_url or meme.gif_ref
+    video_url = meme.mp4_url or meme.video_ref
     formats = {
-        "gif": meme.gif_ref,
-        "image": meme.image_ref or f"https://cdn.memegpt.com/images/{slug_val}.jpg",
-        "video": meme.video_ref,
-        "webp": meme.image_ref or f"https://cdn.memegpt.com/webp/{slug_val}.webp",
+        "gif": gif_url,
+        "image": image_url or gif_url,
+        "video": video_url,
+        "webp": meme.webp_url or image_url or gif_url,
     }
 
     # Find 2 related memes in same category
@@ -81,7 +84,7 @@ def format_meme_detail_response(meme: Meme, db: Optional[Session] = None) -> dic
         "categories": categories,
         "emotions": emotions,
         "formats": formats,
-        "preview_url": formats["image"] or f"https://cdn.memegpt.com/thumbs/{slug_val}.webp",
+        "preview_url": meme.thumb_url or formats["image"] or formats["gif"],
         "share_url": f"https://memegpt.com/meme/{slug_val}",
         "related_memes": related_slugs,
         "usage_count": meme.usage_count or 0,

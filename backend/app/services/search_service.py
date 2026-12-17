@@ -56,7 +56,10 @@ def get_qdrant_client():
     try:
         from qdrant_client import QdrantClient
     except ImportError:
-        logger.error("qdrant_client package not installed. Run: pip install qdrant-client")
+        # Expected on lean/serverless installs; say it once, not on every request.
+        if not _qdrant_local_warned:
+            logger.info("qdrant-client not installed — using in-process semantic search")
+            _qdrant_local_warned = True
         return None
 
     if qdrant_url:
@@ -75,7 +78,9 @@ def get_qdrant_client():
             logger.warning(f"Failed to connect to Qdrant ({e}) — trying local index")
 
     if not local_path:
-        logger.info("No QDRANT_URL or QDRANT_LOCAL_PATH — using in-process semantic search")
+        if not _qdrant_local_warned:
+            logger.info("No QDRANT_URL or QDRANT_LOCAL_PATH — using in-process semantic search")
+            _qdrant_local_warned = True
         return None
 
     app_env = str(getattr(settings, "APP_ENV", "development") or "development").lower()
@@ -917,6 +922,7 @@ def _load_meme_vectors() -> List[Tuple[dict, List[float]]]:
     resolved: List[Tuple[dict, List[float]]] = []
     pending_texts: List[str] = []
     pending: List[Tuple[str, str, dict]] = []
+    precomputed = embedding_service.precomputed_corpus_vectors()
 
     for meme in memes:
         meme_id = str(meme.get("id") or "")
@@ -926,6 +932,9 @@ def _load_meme_vectors() -> List[Tuple[dict, List[float]]]:
         cached = _MEME_VECTOR_CACHE.get(meme_id)
         if cached and cached[0] == text_hash:
             resolved.append((meme, cached[1]))
+        elif text_hash in precomputed:
+            _MEME_VECTOR_CACHE[meme_id] = (text_hash, precomputed[text_hash])
+            resolved.append((meme, precomputed[text_hash]))
         else:
             pending_texts.append(text)
             pending.append((meme_id, text_hash, meme))
@@ -1003,12 +1012,15 @@ def _semantic_fallback(
     dense_available = embedding_service.is_text_model_loaded()
     scored: List[Dict[str, Any]] = []
 
-    for meme, vector in entries:
-        if not _passes_filters(meme, nsfw, format_pref, categories, exclude_ids):
-            continue
+    entries = [
+        (meme, vector) for meme, vector in entries
+        if _passes_filters(meme, nsfw, format_pref, categories, exclude_ids)
+    ]
+    cosines = _batch_cosine(query_vector, [v for _, v in entries]) if dense_available else None
 
+    for index, (meme, vector) in enumerate(entries):
         lexical = _lexical_score(query_text, meme) if query_text else 0.0
-        cosine = max(0.0, _cosine_similarity(query_vector, vector)) if dense_available else 0.0
+        cosine = max(0.0, cosines[index]) if cosines is not None else 0.0
 
         relevance = (0.65 * cosine + 0.35 * lexical) if dense_available else lexical
 
@@ -1096,6 +1108,27 @@ def get_trending_memes(limit: int = 10) -> List[Dict[str, Any]]:
 # ──────────────────────────────────────────────────────────────────────────────
 # Utility: Cosine Similarity
 # ──────────────────────────────────────────────────────────────────────────────
+
+def _batch_cosine(query: List[float], vectors: List[List[float]]) -> List[float]:
+    """Cosine of ``query`` against many vectors; NumPy when available.
+
+    One matrix-vector product instead of a Python loop per meme keeps the
+    in-process path at ~1 ms for thousands of memes.
+    """
+    if not vectors:
+        return []
+    try:
+        import numpy as np
+        matrix = np.asarray(vectors, dtype=np.float32)
+        q = np.asarray(query, dtype=np.float32)
+        if matrix.ndim != 2 or q.shape[0] != matrix.shape[1]:
+            raise ValueError("dimension mismatch")
+        norms = np.linalg.norm(matrix, axis=1) * (np.linalg.norm(q) or 1.0)
+        sims = (matrix @ q) / np.where(norms == 0.0, 1.0, norms)
+        return sims.astype(float).tolist()
+    except Exception:
+        return [_cosine_similarity(query, v) for v in vectors]
+
 
 def _cosine_similarity(a: List[float], b: List[float]) -> float:
     """

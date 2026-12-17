@@ -33,6 +33,87 @@ EMOTION_MODEL = getattr(settings, "EMOTION_MODEL", "j-hartmann/emotion-english-d
 MODELS_CACHE_DIR = getattr(settings, "MODELS_CACHE_DIR", "./model_cache") or "./model_cache"
 
 
+class _OnnxTextModel:
+    """Adapter giving the ONNX encoder the ``SentenceTransformer.encode`` shape."""
+
+    backend = "onnx"
+
+    def __init__(self) -> None:
+        from app.services.onnx_encoder import OnnxSentenceEncoder
+        self._encoder = OnnxSentenceEncoder()
+
+    def encode(self, texts, normalize_embeddings: bool = True, batch_size: int = 32, **_):
+        import numpy as np
+        single = isinstance(texts, str)
+        vectors = np.asarray(self._encoder.encode([texts] if single else list(texts), batch_size=batch_size))
+        return vectors[0] if single else vectors
+
+
+def load_onnx_text_model() -> bool:
+    """Load the torch-free ONNX MiniLM encoder (used on Vercel). Idempotent."""
+    global _text_model
+    if _text_model is not None:
+        return True
+    try:
+        from app.services.onnx_encoder import OnnxSentenceEncoder
+        if not OnnxSentenceEncoder.available():
+            logger.warning("ONNX text model files missing (backend/models/minilm-onnx) — keyword search only")
+            return False
+        _text_model = _OnnxTextModel()
+        logger.info("✅ Text embedding model loaded: MiniLM (onnxruntime)")
+        return True
+    except Exception as e:
+        logger.warning(f"ONNX text model not loaded ({e}) — keyword search only")
+        return False
+
+
+_PRECOMPUTED: Optional[Dict[str, List[float]]] = None
+
+
+def precomputed_corpus_vectors() -> Dict[str, List[float]]:
+    """Build-time corpus vectors (text-hash → vector) for the ONNX backend.
+
+    Written by ``scripts/build_corpus_vectors.py``. Only trusted when the
+    active encoder is the ONNX model the file was built from, so a stored
+    vector is always identical to what ``embed_batch`` would return.
+    """
+    global _PRECOMPUTED
+    if text_model_backend() != "onnx":
+        return {}
+    if _PRECOMPUTED is not None:
+        return _PRECOMPUTED
+
+    _PRECOMPUTED = {}
+    try:
+        import numpy as np
+        from app.services.onnx_encoder import DEFAULT_MODEL_DIR
+
+        path = DEFAULT_MODEL_DIR / "corpus_vectors.npz"
+        if not path.is_file():
+            return _PRECOMPUTED
+        data = np.load(path, allow_pickle=False)
+        model_sha = hashlib.sha256((DEFAULT_MODEL_DIR / "model.onnx").read_bytes()).hexdigest()
+        if str(data["model"]) != model_sha:
+            logger.warning("corpus_vectors.npz was built for a different model — ignoring it")
+            return _PRECOMPUTED
+        _PRECOMPUTED = {
+            str(h): v.tolist() for h, v in zip(data["hashes"], data["vectors"])
+        }
+        logger.info("Loaded %d precomputed corpus vectors", len(_PRECOMPUTED))
+    except Exception as e:
+        logger.warning(f"Precomputed corpus vectors unavailable ({e})")
+    return _PRECOMPUTED
+
+
+def text_model_backend() -> str:
+    """``sentence-transformers``, ``onnx`` or ``none`` — surfaced by /health."""
+    if _text_model is None:
+        return "none"
+    if isinstance(_text_model, _OnnxTextModel):
+        return "onnx"
+    return "sentence-transformers"
+
+
 def load_models():
     """Load ML models at startup. Called from main.py lifespan."""
     global _text_model, _emotion_pipeline
@@ -47,7 +128,8 @@ def load_models():
     except Exception:
         pass
 
-    # Load sentence transformer for text embedding
+    # Load sentence transformer for text embedding; fall back to the ONNX export
+    # when the torch stack is not installed (serverless / lean installs).
     try:
         from sentence_transformers import SentenceTransformer
         _text_model = SentenceTransformer(
@@ -57,10 +139,14 @@ def load_models():
 
         logger.info(f"✅ Text embedding model loaded: {EMBEDDING_MODEL}")
     except Exception as e:
-        logger.warning(f"SentenceTransformer not loaded ({e}) — using fallback vector generator")
+        logger.info(f"SentenceTransformer unavailable ({type(e).__name__}) — trying ONNX encoder")
+        load_onnx_text_model()
 
     # Load emotion classifier
     try:
+        import importlib.util
+        if importlib.util.find_spec("transformers") is None:
+            raise ImportError("transformers not installed")
         from transformers import pipeline
         _emotion_pipeline = pipeline(
             "text-classification",

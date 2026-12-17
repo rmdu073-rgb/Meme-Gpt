@@ -3,9 +3,9 @@ import { useState, useCallback } from "react";
 export function useFormatPreference() {
   const [format, setFormatState] = useState<string>(() => {
     if (typeof window !== "undefined") {
-      return localStorage.getItem("format_preference") || "gif";
+      return localStorage.getItem("format_preference") || "any";
     }
-    return "gif";
+    return "any";
   });
 
   const setFormat = useCallback((newFormat: string) => {

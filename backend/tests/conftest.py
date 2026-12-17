@@ -38,6 +38,14 @@ TEST_DB_DIR = Path(tempfile.mkdtemp(prefix="memegpt-tests-"))
 TEST_DB_FILE = TEST_DB_DIR / "test.db"
 os.environ["DATABASE_URL"] = f"sqlite:///{TEST_DB_FILE.as_posix()}"
 
+# Never open the developer's on-disk vector index. Several tests monkeypatch
+# APP_ENV to "production", which used to bypass the hermetic-environment guard
+# and bootstrap ``backend/qdrant_storage`` with the 8 fixture memes, silently
+# replacing the real index (GAP-REPORT G2). Tests that need Qdrant pass an
+# explicit in-memory or tmp-path client.
+os.environ["QDRANT_LOCAL_PATH"] = ""
+os.environ["QDRANT_URL"] = ""
+
 from app.database import Base, SessionLocal, engine, get_db, Meme
 from app.main import app
 

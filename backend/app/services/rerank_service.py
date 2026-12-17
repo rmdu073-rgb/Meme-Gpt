@@ -334,19 +334,39 @@ def rerank(
     return deduped[:max(1, limit)]
 
 
-def _deduplicate(results: list[dict]) -> list[dict]:
-    """Remove memes with duplicate names (case-insensitive).
+_NAME_STOPWORDS = {"the", "a", "an", "meme", "in", "of", "i", "am"}
 
-    As specified in Business_Logic.md.
+
+def _name_tokens(name: str) -> frozenset:
+    return frozenset(
+        t for t in re.findall(r"[a-z0-9]+", (name or "").lower())
+        if t not in _NAME_STOPWORDS
+    )
+
+
+def _deduplicate(results: list[dict]) -> list[dict]:
+    """Remove duplicate memes, keeping the best-ranked copy.
+
+    Two names are the same meme when they match case-insensitively or when the
+    shorter name's words (2+) are all contained in the longer one, e.g.
+    "Surprised Pikachu" / "Surprised Pikachu Face" or "One Does Not Simply" /
+    "One Does Not Simply Walk Into Mordor". Input must already be sorted.
     """
-    seen_names = set()
+    seen: list[frozenset] = []
     unique = []
     for item in results:
-        name = item.get("meme", {}).get("name", "").lower().strip()
-        if name and name not in seen_names:
-            seen_names.add(name)
+        name = (item.get("meme", {}) or {}).get("name", "") or ""
+        tokens = _name_tokens(name)
+        if not tokens:
             unique.append(item)
-        elif not name:
+            continue
+        duplicate = any(
+            tokens == prior
+            or (min(len(tokens), len(prior)) >= 2 and (tokens <= prior or prior <= tokens))
+            for prior in seen
+        )
+        if not duplicate:
+            seen.append(tokens)
             unique.append(item)
     return unique
 

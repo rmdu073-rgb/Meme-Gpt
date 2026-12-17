@@ -192,16 +192,16 @@ def upload_thumbnail(slug: str, image_data: bytes) -> Optional[str]:
 def resolve_formats(meme: dict) -> dict:
     """
     Build format URLs for a meme dict.
-    Tries CDN URLs, falls back to imageRef/gifRef/videoRef.
+    Uses explicit URLs/legacy refs first; only synthesizes R2 CDN URLs when R2 is configured.
     """
     slug = meme.get("slug", "")
-    cdn_urls = build_meme_urls(slug) if slug else {}
+    cdn_urls = build_meme_urls(slug) if (slug and getattr(settings, "has_r2", False)) else {}
 
     image = meme.get("image_url") or meme.get("imageRef") or meme.get("image_ref") or cdn_urls.get("image_url")
     gif = meme.get("gif_url") or meme.get("gifRef") or meme.get("gif_ref") or cdn_urls.get("gif_url")
     mp4 = meme.get("mp4_url") or meme.get("videoRef") or meme.get("video_ref") or cdn_urls.get("mp4_url")
-    thumb = meme.get("thumb_url") or meme.get("thumbUrl") or cdn_urls.get("thumb_url") or image
-    webp = meme.get("webp_url") or cdn_urls.get("webp_url") or image
+    thumb = meme.get("thumb_url") or meme.get("thumbUrl") or cdn_urls.get("thumb_url") or image or gif
+    webp = meme.get("webp_url") or cdn_urls.get("webp_url") or image or gif
 
     return {
         "image": image,

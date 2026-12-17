@@ -1,4 +1,4 @@
-"""MemeGPT FastAPI backend — configuration.
+"""MemeGPT FastAPI backend â€” configuration.
 
 Centralized settings loaded from environment variables with sensible defaults.
 Matches specification from:
@@ -22,14 +22,20 @@ from dotenv import load_dotenv
 _project_root = Path(__file__).resolve().parent.parent.parent
 load_dotenv(_project_root / ".env", override=False)
 
-# ── App Info ──────────────────────────────────────────────────
+# â”€â”€ App Info â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+IS_VERCEL = os.getenv("VERCEL", "").lower() in ("1", "true", "yes") or bool(os.getenv("VERCEL_ENV"))
 APP_NAME = os.getenv("APP_NAME", "MemeGPT")
 APP_ENV = os.getenv("APP_ENV", "development")
-APP_VERSION = os.getenv("APP_VERSION", "1.0.0")
-APP_BASE_URL = os.getenv("APP_BASE_URL", "http://localhost:8000")
-DEBUG = os.getenv("DEBUG", "true").lower() in ("true", "1", "yes")
+APP_VERSION = os.getenv("APP_VERSION", "2.0.0")
+_vercel_host = (
+    os.getenv("VERCEL_PROJECT_PRODUCTION_URL", "").strip()
+    or os.getenv("VERCEL_URL", "").strip()
+)
+_default_base_url = f"https://{_vercel_host}" if (IS_VERCEL and _vercel_host) else "http://localhost:8000"
+APP_BASE_URL = os.getenv("APP_BASE_URL", _default_base_url)
+DEBUG = os.getenv("DEBUG", "false" if IS_VERCEL else "true").lower() in ("true", "1", "yes")
 
-# ── Paths & Database ──────────────────────────────────────────
+# â”€â”€ Paths & Database â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 BACKEND_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = BACKEND_DIR / "data"
 DB_PATH = BACKEND_DIR / "memegpt.db"
@@ -68,64 +74,75 @@ def _anchor_sqlite_url(url: str) -> str:
         return url
     if path.startswith("/"):
         # A rooted POSIX path is absolute, but Path().is_absolute() reports False
-        # for it on Windows — delegating would rewrite /opt/x.db into D:\opt\x.db
+        # for it on Windows â€” delegating would rewrite /opt/x.db into D:\opt\x.db
         # and silently point a Linux-style deployment config at the wrong file.
         return url
     return f"{scheme}:///{anchor_to_backend(path)}"
 
 _env_db_url = os.getenv("DATABASE_URL", "").strip()
-if not _env_db_url or _env_db_url.startswith("file:"):
+if IS_VERCEL and (not _env_db_url or _env_db_url.startswith("file:") or (_env_db_url.startswith("sqlite") and "/tmp/" not in _env_db_url)):
+    import shutil
+    import tempfile
+    _tmp_db = Path(tempfile.gettempdir()) / "memegpt.db"
+    if DB_PATH.exists() and not _tmp_db.exists():
+        try:
+            shutil.copy2(DB_PATH, _tmp_db)
+        except OSError:
+            pass
+    DATABASE_URL = f"sqlite:///{_tmp_db.as_posix()}"
+elif not _env_db_url or _env_db_url.startswith("file:"):
     DATABASE_URL = f"sqlite:///{DB_PATH}"
 else:
     DATABASE_URL = _anchor_sqlite_url(_env_db_url)
 if DATABASE_URL.startswith("postgres://"):
     DATABASE_URL = DATABASE_URL.replace("postgres://", "postgresql://", 1)
 
-# ── Feature flags ──────────────────────────────────────────────
+# â”€â”€ Feature flags â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 USE_TRANSFORMER_MODEL = True
 
-# ── Groq LLM (Intent Parsing) ─────────────────────────────────
+# â”€â”€ Groq LLM (Intent Parsing) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 GROQ_API_KEY = os.getenv("GROQ_API_KEY", "")
 GROQ_MODEL = os.getenv("GROQ_MODEL", "llama-3.1-8b-instant")
 GROQ_TIMEOUT = int(os.getenv("GROQ_TIMEOUT", "5"))
 GROQ_MAX_TOKENS = int(os.getenv("GROQ_MAX_TOKENS", "200"))
 
-# ── ML Models ─────────────────────────────────────────────────
+# â”€â”€ ML Models â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "all-MiniLM-L6-v2")
 EMBEDDING_DIM = 384
 EMOTION_MODEL = os.getenv("EMOTION_MODEL", "j-hartmann/emotion-english-distilroberta-base")
 MODELS_CACHE_DIR = os.getenv("MODELS_CACHE_DIR", "./model_cache")
 
-# ── Qdrant (Vector Search) ────────────────────────────────────
+# â”€â”€ Qdrant (Vector Search) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 QDRANT_URL = os.getenv("QDRANT_URL", "")
 QDRANT_API_KEY = os.getenv("QDRANT_API_KEY", "")
 QDRANT_HOST = os.getenv("QDRANT_HOST", "localhost")
 QDRANT_PORT = int(os.getenv("QDRANT_PORT", "6333"))
 QDRANT_COLLECTION = os.getenv("QDRANT_COLLECTION", "memes")
 QDRANT_TIMEOUT = int(os.getenv("QDRANT_TIMEOUT", "5"))
-# Embedded/on-disk Qdrant used when no QDRANT_URL is configured. This keeps the
-# vector pipeline genuinely operational (real ANN search over real embeddings)
-# without requiring a cloud account. Set QDRANT_LOCAL_PATH="" to disable.
-QDRANT_LOCAL_PATH = anchor_to_backend(os.getenv("QDRANT_LOCAL_PATH", "./qdrant_storage"))
+# Embedded/on-disk Qdrant used when no QDRANT_URL is configured. On Vercel
+# serverless the deployment bundle is read-only, so embedded disk Qdrant is
+# disabled unless QDRANT_URL is provided.
+_raw_qdrant_local = os.getenv("QDRANT_LOCAL_PATH", "" if IS_VERCEL else "./qdrant_storage")
+QDRANT_LOCAL_PATH = anchor_to_backend(_raw_qdrant_local) if _raw_qdrant_local else ""
 
-# ── Redis Cache (Upstash) ─────────────────────────────────────
+# â”€â”€ Redis Cache (Upstash) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 REDIS_URL = os.getenv("REDIS_URL", os.getenv("UPSTASH_REDIS_URL", ""))
 UPSTASH_REDIS_REST_URL = os.getenv("UPSTASH_REDIS_REST_URL", "")
 UPSTASH_REDIS_REST_TOKEN = os.getenv("UPSTASH_REDIS_REST_TOKEN", "")
 REDIS_CACHE_TTL = int(os.getenv("REDIS_CACHE_TTL", "3600"))
 
-# ── Cloudflare R2 / CDN ───────────────────────────────────────
+# â”€â”€ Cloudflare R2 / CDN â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 R2_ENDPOINT = os.getenv("R2_ENDPOINT", "")
 R2_ACCESS_KEY = os.getenv("R2_ACCESS_KEY", "")
 R2_SECRET_KEY = os.getenv("R2_SECRET_KEY", "")
 R2_BUCKET = os.getenv("R2_BUCKET", "memegpt-memes")
 CDN_BASE_URL = os.getenv("CDN_BASE_URL", "https://cdn.memegpt.com")
 
-# ── Giphy & Tenor ─────────────────────────────────────────────
+# â”€â”€ Giphy & Tenor â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 GIPHY_API_KEY = os.getenv("GIPHY_API_KEY", "")
 TENOR_API_KEY = os.getenv("TENOR_API_KEY", "")
 
-# ── Security & JWT ────────────────────────────────────────────
+# â”€â”€ Security & JWT â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 #: Values that have already been published in this repository (docs, examples,
 #: older releases). Any token signed with one of them can be forged by anybody
 #: who has read the source, so they are rejected outright rather than warned
@@ -177,7 +194,7 @@ if _SECRET_KEY_PROBLEM:
         UserWarning,
     )
 
-# ── OAuth ─────────────────────────────────────────────────────
+# â”€â”€ OAuth â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID", "")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET", "")
 GOOGLE_REDIRECT_URI = os.getenv("GOOGLE_REDIRECT_URI", "http://localhost:8000/api/v1/auth/google/callback")
@@ -185,12 +202,12 @@ GITHUB_CLIENT_ID = os.getenv("GITHUB_CLIENT_ID", "")
 GITHUB_CLIENT_SECRET = os.getenv("GITHUB_CLIENT_SECRET", "")
 GITHUB_REDIRECT_URI = os.getenv("GITHUB_REDIRECT_URI", "http://localhost:8000/api/v1/auth/github/callback")
 
-# ── Image AI Models ───────────────────────────────────────────
+# â”€â”€ Image AI Models â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 BLIP_MODEL = os.getenv("BLIP_MODEL", "Salesforce/blip-image-captioning-base")
 CLIP_MODEL = os.getenv("CLIP_MODEL", "openai/clip-vit-base-patch32")
 ENABLE_IMAGE_PROCESSING = os.getenv("ENABLE_IMAGE_PROCESSING", "true").lower() == "true"
 
-# ── CORS ──────────────────────────────────────────────────────
+# â”€â”€ CORS â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 # First-party app domains. These are always allowed: they serve our own SPA and
 # SEO site, so blocking them is never desirable and would break browser preflight.
 CANONICAL_CORS_ORIGINS = [
@@ -231,12 +248,22 @@ def _parse_cors_origins() -> List[str]:
     if not configured and os.getenv("APP_ENV", "development").lower() != "production":
         configured = list(LOCAL_CORS_ORIGINS)
 
+    vercel_origins = [
+        f"https://{host.strip()}"
+        for host in (
+            os.getenv("VERCEL_URL", ""),
+            os.getenv("VERCEL_PROJECT_PRODUCTION_URL", ""),
+            os.getenv("VERCEL_BRANCH_URL", ""),
+        )
+        if host.strip()
+    ]
+
     # dict.fromkeys de-duplicates while preserving declaration order.
-    return list(dict.fromkeys([*CANONICAL_CORS_ORIGINS, *configured]))
+    return list(dict.fromkeys([*CANONICAL_CORS_ORIGINS, *vercel_origins, *configured]))
 
 CORS_ORIGINS = _parse_cors_origins()
 
-# ── Rate Limiting ─────────────────────────────────────────────
+# â”€â”€ Rate Limiting â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 # General endpoint limits (Authentication.md: Anon 60, Free 120, Pro 300, Internal 1000)
 RATE_LIMIT_ANONYMOUS = int(os.getenv("RATE_LIMIT_ANONYMOUS", "60"))
 RATE_LIMIT_FREE = int(os.getenv("RATE_LIMIT_FREE", "120"))
@@ -252,10 +279,10 @@ SEARCH_LIMIT_PRO = int(os.getenv("SEARCH_LIMIT_PRO", "500"))
 SEARCH_LIMIT_INTERNAL = int(os.getenv("SEARCH_LIMIT_INTERNAL", "1000"))
 FEEDBACK_LIMIT_PER_MINUTE = int(os.getenv("FEEDBACK_LIMIT_PER_MINUTE", "120"))
 
-# ── Sentry ────────────────────────────────────────────────────
+# â”€â”€ Sentry â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 SENTRY_DSN = os.getenv("SENTRY_DSN", "")
 
-# ── Logging ───────────────────────────────────────────────────
+# â”€â”€ Logging â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
 
 
@@ -293,7 +320,7 @@ def setup_logging(level: str = "INFO") -> None:
     logging.getLogger("transformers").setLevel(logging.WARNING)
 
 
-# ── Settings Object Singleton ─────────────────────────────────
+# â”€â”€ Settings Object Singleton â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 class Settings:
     APP_NAME: str = APP_NAME
     APP_ENV: str = APP_ENV
@@ -376,7 +403,8 @@ class Settings:
     APP_ENV: str = APP_ENV
     ENVIRONMENT: str = APP_ENV
     CLEAR_CACHE_ON_STARTUP: bool = os.getenv("CLEAR_CACHE_ON_STARTUP", "false").lower() in ("true", "1")
-    ENABLE_INTERNAL_SCHEDULER: bool = os.getenv("ENABLE_INTERNAL_SCHEDULER", "true").lower() in ("true", "1")
+    ENABLE_INTERNAL_SCHEDULER: bool = os.getenv("ENABLE_INTERNAL_SCHEDULER", "false" if IS_VERCEL else "true").lower() in ("true", "1")
+    IS_VERCEL: bool = IS_VERCEL
     LOG_LEVEL: str = LOG_LEVEL
 
     @property

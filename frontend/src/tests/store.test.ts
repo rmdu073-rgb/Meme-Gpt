@@ -14,7 +14,7 @@ describe('Zustand Stores (Guide 10)', () => {
     it('initializes with default values', () => {
       const state = useSearchStore.getState();
       expect(state.query).toBe('');
-      expect(state.formatPreference).toBe('gif');
+      expect(state.formatPreference).toBe('any');
       expect(state.results).toEqual([]);
       expect(state.isSearching).toBe(false);
       expect(state.detectedEmotion).toBe('');

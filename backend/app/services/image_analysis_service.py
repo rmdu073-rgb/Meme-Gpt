@@ -7,13 +7,13 @@ Implements the multi-modal image analysis pipeline from 05_AI_System/Image_Analy
   4. 896-dim weighted combined text + image embeddings
 """
 
+import hashlib
 import logging
+import math
 import os
 import re
 from pathlib import Path
 from typing import Any
-
-import numpy as np
 
 from app.services.embedding_service import embed_text
 from app.services.llm_service import generate_meme_tags
@@ -25,6 +25,19 @@ _blip_processor = None
 _blip_model = None
 _clip_model = None
 _clip_preprocess = None
+
+
+def _l2_normalize(vec: list[float]) -> list[float]:
+    norm = math.sqrt(sum(v * v for v in vec))
+    if norm > 0:
+        return [v / norm for v in vec]
+    return vec
+
+
+def _deterministic_unit_vector(seed_text: str, dim: int = 512) -> list[float]:
+    digest = hashlib.sha256((seed_text or "meme").encode("utf-8")).digest()
+    raw = [((digest[i % len(digest)] / 127.5) - 1.0) for i in range(dim)]
+    return _l2_normalize(raw)
 
 
 def _get_blip():
@@ -116,11 +129,7 @@ def embed_image(image_path: str) -> list[float]:
 
         model, preprocess = _get_clip()
         if model is None or preprocess is None:
-            # Deterministic fallback pseudo-embedding for testing / offline
-            rng = np.random.RandomState(abs(hash(Path(image_path).name)) % (2**31))
-            vec = rng.randn(512).astype(np.float32)
-            norm = np.linalg.norm(vec)
-            return (vec / norm).tolist()
+            return _deterministic_unit_vector(Path(image_path).name, 512)
 
         img = preprocess(Image.open(image_path)).unsqueeze(0)
         with torch.no_grad():
@@ -129,10 +138,7 @@ def embed_image(image_path: str) -> list[float]:
         return embedding.squeeze().tolist()
     except Exception as e:
         logger.debug(f"CLIP embedding fallback: {e}")
-        rng = np.random.RandomState(abs(hash(Path(image_path).name)) % (2**31))
-        vec = rng.randn(512).astype(np.float32)
-        norm = np.linalg.norm(vec)
-        return (vec / norm).tolist()
+        return _deterministic_unit_vector(Path(image_path).name, 512)
 
 
 def embed_text_clip(text: str) -> list[float]:
@@ -147,11 +153,7 @@ def embed_text_clip(text: str) -> list[float]:
 
         model, _ = _get_clip()
         if model is None:
-            # Deterministic fallback pseudo-vector for testing
-            rng = np.random.RandomState(abs(hash(text[:50])) % (2**31))
-            vec = rng.randn(512).astype(np.float32)
-            norm = np.linalg.norm(vec)
-            return (vec / norm).tolist()
+            return _deterministic_unit_vector(text[:50], 512)
 
         tokens = clip.tokenize([text[:77]], truncate=True)
         with torch.no_grad():
@@ -160,10 +162,7 @@ def embed_text_clip(text: str) -> list[float]:
         return text_emb.squeeze().tolist()
     except Exception as e:
         logger.debug(f"CLIP text embedding error: {e}")
-        rng = np.random.RandomState(abs(hash(text[:50])) % (2**31))
-        vec = rng.randn(512).astype(np.float32)
-        norm = np.linalg.norm(vec)
-        return (vec / norm).tolist()
+        return _deterministic_unit_vector(text[:50], 512)
 
 
 def create_combined_embedding(text_emb: list[float], image_emb: list[float]) -> list[float]:
@@ -171,13 +170,18 @@ def create_combined_embedding(text_emb: list[float], image_emb: list[float]) -> 
 
     Result: 896-dim (384 + 512), L2-normalized.
     """
-    text_arr = np.array(text_emb, dtype=np.float32) * 0.65
-    image_arr = np.array(image_emb, dtype=np.float32) * 0.35
-    combined = np.concatenate([text_arr, image_arr])
-    norm = np.linalg.norm(combined)
-    if norm > 0:
-        combined = combined / norm
-    return combined.tolist()
+    try:
+        import numpy as np
+        text_arr = np.array(text_emb, dtype=np.float32) * 0.65
+        image_arr = np.array(image_emb, dtype=np.float32) * 0.35
+        combined = np.concatenate([text_arr, image_arr])
+        norm = np.linalg.norm(combined)
+        if norm > 0:
+            combined = combined / norm
+        return combined.tolist()
+    except ImportError:
+        combined = [float(v) * 0.65 for v in text_emb] + [float(v) * 0.35 for v in image_emb]
+        return _l2_normalize(combined)
 
 
 def process_meme(image_path: str, meme_name: str) -> dict[str, Any]:

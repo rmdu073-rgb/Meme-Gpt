@@ -1,5 +1,5 @@
 """
-MemeGPT — Main FastAPI Application.
+MemeGPT â€” Main FastAPI Application.
 
 Complete upgraded implementation:
 - Real DB-driven tier enforcement & Redis rate limiting
@@ -14,6 +14,8 @@ Complete upgraded implementation:
 import hashlib
 import logging
 import os
+import tempfile
+import threading
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -41,55 +43,81 @@ from app.core.logging_config import hash_pii
 setup_logging(LOG_LEVEL)
 logger = logging.getLogger("memegpt.api")
 
-# ── Observability & Monitoring (Sentry) ────────────────────────────────────────
+# â”€â”€ Observability & Monitoring (Sentry) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 from app.core.monitoring import init_monitoring
 init_monitoring()
 
 
-# ── Application Lifespan ───────────────────────────────────────────────────────
+_RUNTIME_LOCK = threading.Lock()
+_RUNTIME_INITIALIZED = False
+
+
+def ensure_runtime_initialized() -> None:
+    """Idempotently initialize database tables, seed data, cache, and vector index."""
+    global _RUNTIME_INITIALIZED
+    if _RUNTIME_INITIALIZED:
+        return
+    with _RUNTIME_LOCK:
+        if _RUNTIME_INITIALIZED:
+            return
+        logger.info("Initializing database...")
+        init_db()
+        logger.info("Database initialized.")
+
+        from app.core.cache import query_cache
+        if getattr(settings, "CLEAR_CACHE_ON_STARTUP", False):
+            logger.info("Clearing query cache on startup (CLEAR_CACHE_ON_STARTUP=True)...")
+            query_cache.clear()
+        else:
+            logger.info("Preserving existing cache across deployment/startup.")
+        app.state.cache = query_cache
+
+        # SEC-06: Distributed limiter in production requires Redis
+        app_env = str(getattr(settings, "APP_ENV", "development") or "development").lower()
+        if app_env == "production":
+            from app.core.cache import get_redis_client
+            rc = get_redis_client()
+            if not rc:
+                logger.warning("CRITICAL [SEC-06]: Running in production without active Redis connection. Distributed rate limiting requires REDIS_URL.")
+
+        # 1. Initialize Qdrant collection
+        try:
+            from app.services.search_service import create_qdrant_collection, get_collection_info
+            create_qdrant_collection(recreate=False)
+            info = get_collection_info()
+            logger.info(f"Qdrant collection status: {info}")
+        except Exception as e:
+            logger.warning(f"Qdrant startup init deferred: {e}")
+
+        # 2. Serverless has no background model thread: load the torch-free ONNX
+        #    MiniLM encoder synchronously (~0.3 s) so search stays semantic.
+        if getattr(settings, "IS_VERCEL", False):
+            try:
+                from app.services.embedding_service import load_onnx_text_model
+                load_onnx_text_model()
+            except Exception as e:
+                logger.warning(f"ONNX encoder init deferred: {e}")
+
+        _RUNTIME_INITIALIZED = True
+
+
+# â”€â”€ Application Lifespan â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Startup & shutdown lifecycle management."""
-    logger.info("Initializing database...")
-    init_db()
-    logger.info("Database initialized.")
+    ensure_runtime_initialized()
 
-    from app.core.cache import query_cache
-    if getattr(settings, "CLEAR_CACHE_ON_STARTUP", False):
-        logger.info("Clearing query cache on startup (CLEAR_CACHE_ON_STARTUP=True)...")
-        query_cache.clear()
-    else:
-        logger.info("Preserving existing cache across deployment/startup.")
-    app.state.cache = query_cache
+    # 2. Pre-load ML models in a background daemon thread (skipped on serverless)
+    if not getattr(settings, "IS_VERCEL", False):
+        def _async_load():
+            try:
+                from app.services.embedding_service import load_models
+                load_models()
+                logger.info("ML models pre-loaded successfully.")
+            except Exception as e:
+                logger.warning(f"ML model loading deferred ({e}).")
 
-    # SEC-06: Distributed limiter in production requires Redis
-    app_env = str(getattr(settings, "APP_ENV", "development") or "development").lower()
-    if app_env == "production":
-        from app.core.cache import get_redis_client
-        rc = get_redis_client()
-        if not rc:
-            logger.warning("CRITICAL [SEC-06]: Running in production without active Redis connection. Distributed rate limiting requires REDIS_URL.")
-
-    # 1. Initialize Qdrant collection
-    try:
-        from app.services.search_service import create_qdrant_collection, get_collection_info
-        create_qdrant_collection(recreate=False)
-        info = get_collection_info()
-        logger.info(f"Qdrant collection status: {info}")
-    except Exception as e:
-        logger.warning(f"Qdrant startup init deferred: {e}")
-
-    # 2. Pre-load ML models in a background daemon thread
-    import threading
-    def _async_load():
-        try:
-            from app.services.embedding_service import load_models
-            load_models()
-            logger.info("ML models pre-loaded successfully.")
-        except Exception as e:
-            logger.warning(f"ML model loading deferred ({e}).")
-
-    threading.Thread(target=_async_load, daemon=True).start()
+        threading.Thread(target=_async_load, daemon=True).start()
 
     # 3. Schedule 30-day retention cleanup
     scheduler = None
@@ -114,7 +142,7 @@ async def lifespan(app: FastAPI):
                 id="popularity_update",
             )
             scheduler.start()
-            logger.info("✅ Retention job (03:00 UTC) and Hourly Popularity sync job scheduled")
+            logger.info("âœ… Retention job (03:00 UTC) and Hourly Popularity sync job scheduled")
         except Exception as e:
             logger.debug(f"APScheduler not started: {e}")
 
@@ -137,11 +165,11 @@ async def lifespan(app: FastAPI):
     logger.info("MemeGPT FastAPI Backend shutting down.")
 
 
-# ── App Factory ───────────────────────────────────────────────────────────────
+# â”€â”€ App Factory â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 app = FastAPI(
     title="MemeGPT API",
     description="AI-powered conversational meme recommendation engine with multi-format support",
-    version="2.0.0",
+    version=settings.APP_VERSION,
     docs_url="/docs",
     redoc_url="/redoc",
     openapi_url="/openapi.json",
@@ -149,10 +177,11 @@ app = FastAPI(
 )
 
 
-# ── Middleware Stack ──────────────────────────────────────────────────────────
+# â”€â”€ Middleware Stack â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
+    allow_origin_regex=r"https://.*\.vercel\.app",
     allow_credentials=True,
     allow_methods=["GET", "POST", "OPTIONS", "DELETE", "PATCH", "PUT"],
     allow_headers=["Content-Type", "X-API-Key", "Authorization", "Accept", "Origin", "User-Agent", "X-Requested-With"],
@@ -175,9 +204,11 @@ app.add_middleware(CacheHeaderMiddleware)
 
 @app.middleware("http")
 async def security_and_timing_middleware(request: Request, call_next):
-    # Production HTTPS enforcement
+    # Production HTTPS enforcement (honor reverse-proxy X-Forwarded-Proto)
     is_prod = getattr(settings, "APP_ENV", "") == "production"
-    if is_prod and request.url.scheme == "http" and "localhost" not in (request.url.hostname or ""):
+    forwarded_proto = request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+    effective_scheme = forwarded_proto or request.url.scheme
+    if is_prod and effective_scheme == "http" and "localhost" not in (request.url.hostname or ""):
         from fastapi.responses import RedirectResponse
         return RedirectResponse(
             url=str(request.url).replace("http://", "https://", 1),
@@ -263,19 +294,20 @@ async def security_and_timing_middleware(request: Request, call_next):
     cdn_base = getattr(settings, "CDN_BASE_URL", "")
     response.headers["Content-Security-Policy"] = (
         f"default-src 'self'; "
-        f"img-src 'self' {cdn_base} https://i.imgflip.com https://media.giphy.com https://*.giphy.com https://*.tenor.com data: blob:; "
+        f"img-src 'self' {cdn_base} https://*.imgflip.com https://*.giphy.com https://*.tenor.com data: blob:; "
+        f"media-src 'self' {cdn_base} https://*.giphy.com https://*.tenor.com data: blob:; "
         f"script-src 'self' 'unsafe-inline'; "
         f"style-src 'self' 'unsafe-inline' fonts.googleapis.com; "
         f"font-src 'self' fonts.gstatic.com data:;"
     )
 
-    if request.url.scheme == "https" or is_prod:
+    if effective_scheme == "https" or is_prod:
         response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
 
     return response
 
 
-# ── Exception Handlers ────────────────────────────────────────────────────────
+# â”€â”€ Exception Handlers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 from fastapi.exceptions import RequestValidationError
 from app.core.errors import MemeGPTException
 
@@ -381,20 +413,24 @@ async def global_exception_handler(request: Request, exc: Exception):
     )
 
 
-# ── Static Media Mounting ─────────────────────────────────────────────────────
+# â”€â”€ Static Media Mounting â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 STATIC_DIR = Path(__file__).resolve().parent.parent / "data" / "images"
-STATIC_DIR.mkdir(parents=True, exist_ok=True)
+try:
+    STATIC_DIR.mkdir(parents=True, exist_ok=True)
+except OSError:
+    STATIC_DIR = Path(tempfile.gettempdir()) / "memegpt_static"
+    STATIC_DIR.mkdir(parents=True, exist_ok=True)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
-# ── Mount Versioned API & SEO Routers ─────────────────────────────────────────
+# â”€â”€ Mount Versioned API & SEO Routers â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 # Canonical mount is /api/v1. /api is retained as a backward-compatible alias.
 app.include_router(v1_router, prefix="/api/v1")
 app.include_router(v1_router, prefix="/api")
 app.include_router(sitemap_router)
 
 
-# ── Root Convenience Route Mounts ─────────────────────────────────────────────
+# â”€â”€ Root Convenience Route Mounts â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 @app.get("/categories", tags=["Categories & Stats"])
 def legacy_categories(db: Session = Depends(get_db)):
     return get_categories(db)
@@ -419,9 +455,13 @@ def legacy_toggle(body: dict, db: Session = Depends(get_db)):
 
 @app.get("/landing", include_in_schema=False)
 def get_landing_page():
-    landing_path = Path(__file__).resolve().parent.parent.parent / "frontend" / "public" / "landing.html"
-    if landing_path.exists():
-        return FileResponse(str(landing_path), media_type="text/html")
+    repo_root = Path(__file__).resolve().parent.parent.parent
+    for candidate in (
+        repo_root / "frontend" / "public" / "landing.html",
+        repo_root / "frontend" / "dist" / "landing.html",
+    ):
+        if candidate.exists():
+            return FileResponse(str(candidate), media_type="text/html")
     return HTMLResponse("<html><body><span class='hero-badge'>MemeGPT</span></body></html>")
 
 
@@ -469,7 +509,7 @@ async def legacy_analyze(
     return await search_memes_endpoint(req, background_tasks, db)
 
 
-# ── ARC-06 Route Collision Startup Assertion ─────────────────────────────────
+# â”€â”€ ARC-06 Route Collision Startup Assertion â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 def assert_unique_routes(application: FastAPI) -> None:
     """Ensure no two route handlers share the same HTTP method and path."""
     seen: set[tuple[str, str]] = set()

@@ -154,26 +154,59 @@ def search_live_memes(query: str, category: str = "funny", limit: int = 10) -> L
     return []
 
 
+#: Shared pool: a per-call ``with ThreadPoolExecutor()`` blocks on exit until
+#: every request finishes, which made the timeouts below meaningless.
+_LIVE_POOL = concurrent.futures.ThreadPoolExecutor(max_workers=4, thread_name_prefix="live-media")
+_LIVE_BUDGET_SECONDS = 0.8
+_LIVE_FAILURE_TTL_SECONDS = 60
+
+
+def _live_memes_cached(query: str, category: str, limit: int) -> List[Dict[str, Any]]:
+    """Meme-API results depend only on the subreddit, so cache per subreddit.
+
+    Keying by the user's query (as before) meant almost every search paid a
+    fresh ~1 s HTTPS round-trip for the same feed.
+    """
+    sub = SUBREDDIT_MAP.get(category.lower(), "dankmemes")
+    key = f"live:{sub}:{limit}"
+    cached = _get_cached_live(key)
+    if cached is not None:
+        return cached["memes"]
+    results = search_live_memes(query, category, limit)
+    if results:
+        _set_cached_live(key, {"memes": results})
+    else:
+        # Remember failures briefly so an unreachable feed is not retried per request.
+        _LIVE_CACHE[key] = (time.time() - _CACHE_TTL_SECONDS + _LIVE_FAILURE_TTL_SECONDS, {"memes": []})
+    return results
+
+
 def get_global_gifs_and_memes(query: str, category: str = "funny", limit: int = 10) -> Dict[str, Any]:
-    """Retrieve combined live Giphy GIFs and Global Meme Stream concurrently with tight timeout."""
+    """Retrieve combined live Giphy GIFs and Global Meme Stream within a hard time budget."""
     cache_key = f"{query.lower().strip()}:{category.lower().strip()}:{limit}"
     cached = _get_cached_live(cache_key)
     if cached is not None:
         return cached
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as executor:
-        fut_giphy = executor.submit(search_giphy, query, limit // 2)
-        fut_live = executor.submit(search_live_memes, query, category, limit // 2)
+    futures = {
+        "live": _LIVE_POOL.submit(_live_memes_cached, query, category, limit // 2),
+    }
+    if GIPHY_API_KEY:
+        futures["giphy"] = _LIVE_POOL.submit(search_giphy, query, limit // 2)
 
-        try:
-            giphy_results = fut_giphy.result(timeout=1.0)
-        except Exception:
-            giphy_results = []
+    done, _ = concurrent.futures.wait(futures.values(), timeout=_LIVE_BUDGET_SECONDS)
 
+    def _result(name: str) -> List[Dict[str, Any]]:
+        fut = futures.get(name)
+        if fut is None or fut not in done:
+            return []
         try:
-            live_results = fut_live.result(timeout=1.0)
+            return fut.result() or []
         except Exception:
-            live_results = []
+            return []
+
+    giphy_results = _result("giphy")
+    live_results = _result("live")
 
     combined_memes = giphy_results + live_results
     gif_urls = [m["gifRef"] for m in combined_memes if m.get("gifRef")]

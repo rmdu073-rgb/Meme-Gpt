@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Meme } from "../lib/api";
 import { Icon } from "./Icon";
 import { useFocusTrap } from "../hooks/useFocusTrap";
+import { MemeMedia, collectMediaCandidates } from "./MemeMedia";
 
 export interface PreviewModalProps {
   meme: Meme;
@@ -29,7 +30,7 @@ export function PreviewModal({
   isFavorited = false,
 }: PreviewModalProps) {
   const trapRef = useFocusTrap(isOpen);
-  const [selectedFormat, setSelectedFormat] = useState<"image" | "gif" | "video" | "webp">("gif");
+  const [selectedFormat, setSelectedFormat] = useState<"image" | "gif" | "video" | "webp">("image");
 
   useEffect(() => {
     if (!isOpen) return;
@@ -53,12 +54,7 @@ export function PreviewModal({
 
   if (!isOpen || !meme) return null;
 
-  const mediaUrl =
-    meme.formats?.[selectedFormat] ||
-    meme.formats?.image ||
-    meme.formats?.gif ||
-    meme.imageRef ||
-    meme.gifRef;
+  const mediaUrl = collectMediaCandidates(meme, selectedFormat)[0];
 
   return (
     <div
@@ -163,22 +159,17 @@ export function PreviewModal({
             margin: "12px 0",
           }}
         >
-          {mediaUrl ? (
-            <img
-              src={mediaUrl}
-              alt={(meme as any).alt_text || meme.name}
-              loading="lazy"
-              decoding="async"
-              style={{
-                maxHeight: "52vh",
-                maxWidth: "100%",
-                objectFit: "contain",
-                borderRadius: "8px",
-              }}
-            />
-          ) : (
-            <span style={{ color: "var(--text-muted)" }}>Preview media unavailable</span>
-          )}
+          <MemeMedia
+            meme={meme}
+            selectedFormat={selectedFormat}
+            style={{
+              maxHeight: "52vh",
+              maxWidth: "100%",
+              objectFit: "contain",
+              borderRadius: "8px",
+            }}
+            fallbackHeight="240px"
+          />
 
           {/* Navigation Arrows */}
           {hasPrev && onPrev && (

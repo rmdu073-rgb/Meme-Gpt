@@ -21,6 +21,12 @@ export interface MemeAsset {
  * Share Meme using Web Share API or Clipboard Fallback.
  * Adheres to 08_Features/Share_Feature.md
  */
+function getAppOrigin(): string {
+  return typeof window !== "undefined" && window.location?.origin
+    ? window.location.origin
+    : "https://memegpt.com";
+}
+
 export async function shareMeme(
   meme: MemeAsset,
   queryId?: string,
@@ -28,7 +34,7 @@ export async function shareMeme(
   onTrackFeedback?: (queryId: string, memeId: string, action: string) => void
 ): Promise<"share" | "copy" | "cancelled" | false> {
   const slug = meme.slug || meme.id || "meme";
-  const shareUrl = `https://memegpt.com/meme/${slug}${queryId ? `?ref=${queryId}` : ""}`;
+  const shareUrl = `${getAppOrigin()}/meme/${slug}${queryId ? `?ref=${queryId}` : ""}`;
 
   if (navigator.share) {
     // Native share sheet (mobile + supported browsers)
@@ -128,7 +134,7 @@ export async function copyMemeImageToClipboard(
  */
 export async function copyMemeToClipboard(meme: MemeAsset): Promise<"image" | "url" | false> {
   const imageUrl = meme.formats?.image || meme.formats?.gif || meme.formats?.webp;
-  const shareUrl = meme.share_url || `https://memegpt.com/meme/${meme.slug || meme.id}?ref=copy`;
+  const shareUrl = meme.share_url || `${getAppOrigin()}/meme/${meme.slug || meme.id}?ref=copy`;
 
   try {
     // Method 1: Copy image data as PNG blob (Chrome, Edge, Safari 14+)

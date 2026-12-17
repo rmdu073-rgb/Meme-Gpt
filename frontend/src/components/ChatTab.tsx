@@ -38,7 +38,7 @@ export function ChatTab({
   const [error, setError] = useState("");
   const [result, setResult] = useState<MemeSearchResult | null>(null);
   const [lastQuery, setLastQuery] = useState("");
-  const [formatPref, setFormatPref] = useState<"gif" | "image" | "video" | "webp">("gif");
+  const [formatPref, setFormatPref] = useState<"any" | "gif" | "image" | "video" | "webp">("any");
   const [turns, setTurns] = useState<{ query: string; matches: number; top: string }[]>([]);
   const [sessionId] = useState(() => getSessionId());
   const taRef = useRef<HTMLTextAreaElement>(null);
@@ -157,7 +157,7 @@ export function ChatTab({
               <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", fontWeight: 700, textTransform: "uppercase" }}>
                 Format:
               </span>
-              {(["gif", "image", "video", "webp"] as const).map((fmt) => (
+              {(["any", "gif", "image", "video", "webp"] as const).map((fmt) => (
                 <button
                   key={fmt}
                   type="button"
@@ -174,7 +174,7 @@ export function ChatTab({
                     transition: "all var(--transition-fast)",
                   }}
                 >
-                  {fmt.toUpperCase()}
+                  {fmt === "any" ? "ALL" : fmt.toUpperCase()}
                 </button>
               ))}
             </div>
