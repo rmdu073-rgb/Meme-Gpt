@@ -18,6 +18,8 @@ def test_vercel_json_valid_unified_fullstack():
     data = json.loads(vercel_path.read_text(encoding="utf-8"))
     assert data["outputDirectory"] == "frontend/dist"
     assert "api/index.py" in data.get("functions", {})
+    exclude_files = data["functions"]["api/index.py"].get("excludeFiles", "")
+    assert len(exclude_files) <= 256, f"Vercel API rejects excludeFiles > 256 chars (got {len(exclude_files)})"
     destinations = {r["destination"] for r in data.get("rewrites", [])}
     assert "/api/index.py" in destinations
     assert "/index.html" in destinations

@@ -7,7 +7,7 @@
     "api/index.py": {
       "maxDuration": 30,
       "memory": 1024,
-      "excludeFiles": "{frontend/**,apps/**,node_modules/**,backend/tests/**,backend/model_cache/**,backend/qdrant_storage/**,backend/scripts/**,backend/alembic/**,scripts/**,data/raw/**,data/processed/**,md files/**,docs/**,project-vision/**,.planning/**,**/__pycache__/**,**/*.pyc}"
+      "excludeFiles": "{frontend/**,apps/**,node_modules/**,backend/tests/**,backend/model_cache/**,backend/qdrant_storage/**,backend/scripts/**,backend/alembic/**,scripts/**,data/**,docs/**,**/__pycache__/**}"
     }
   },
   "rewrites": [
