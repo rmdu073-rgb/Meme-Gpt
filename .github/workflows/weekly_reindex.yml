@@ -43,7 +43,7 @@ jobs:
             test -n "${QDRANT_URL:-}" || { echo "::error::QDRANT_URL is not set"; exit 1; }
           fi
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.check_secrets.outputs.configured == 'true'
 
       - uses: actions/setup-python@v5
