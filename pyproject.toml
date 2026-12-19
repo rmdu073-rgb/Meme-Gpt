@@ -1,3 +1,30 @@
+[project]
+name = "memegpt"
+version = "2.0.0"
+description = "MemeGPT — AI Multimodal Semantic Meme & Reaction Search Engine"
+requires-python = ">=3.12"
+dependencies = [
+    "numpy>=1.26,<3",
+    "onnxruntime>=1.18,<2",
+    "tokenizers>=0.19,<0.23",
+    "fastapi>=0.111.0,<1.0.0",
+    "pydantic>=2.7.0,<3.0.0",
+    "pydantic-settings>=2.2.0,<3.0.0",
+    "python-multipart>=0.0.9",
+    "python-jose[cryptography]>=3.3.0",
+    "passlib[bcrypt]>=1.7.4",
+    "bcrypt>=4.0.0",
+    "python-dotenv>=1.0.0",
+    "sqlalchemy>=2.0.30,<3.0.0",
+    "psycopg2-binary>=2.9.9",
+    "redis>=5.0.0,<6.0.0",
+    "upstash-redis>=1.0.0",
+    "groq>=0.8.0",
+    "httpx>=0.27.0",
+    "requests>=2.31.0",
+    "sentry-sdk[fastapi]>=2.0.0",
+]
+
 # NOTE: settings live under [tool.ruff.lint]. The previous top-level `select`
 # and `isort` keys are deprecated in ruff >= 0.5 and emitted a warning on every
 # invocation ("The top-level linter settings are deprecated in favour of their

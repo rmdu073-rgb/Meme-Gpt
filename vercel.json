@@ -1,12 +1,12 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
   "installCommand": "npm --prefix frontend ci",
   "buildCommand": "npm --prefix frontend run build",
   "outputDirectory": "frontend/dist",
   "functions": {
     "api/index.py": {
       "maxDuration": 30,
-      "memory": 1024,
       "excludeFiles": "{frontend/**,apps/**,node_modules/**,backend/tests/**,backend/model_cache/**,backend/qdrant_storage/**,backend/scripts/**,backend/alembic/**,scripts/**,data/**,docs/**,**/__pycache__/**}"
     }
   },
