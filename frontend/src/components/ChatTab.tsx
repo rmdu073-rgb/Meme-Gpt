@@ -40,7 +40,7 @@ export function ChatTab({
   const [lastQuery, setLastQuery] = useState("");
   const [formatPref, setFormatPref] = useState<"any" | "gif" | "image" | "video" | "webp">("any");
   const [turns, setTurns] = useState<{ query: string; matches: number; top: string }[]>([]);
-  const [sessionId] = useState(() => getSessionId());
+  const [sessionId, setSessionId] = useState(() => getSessionId());
   const taRef = useRef<HTMLTextAreaElement>(null);
 
   const submit = async (text?: string) => {
@@ -77,6 +77,7 @@ export function ChatTab({
     } catch {
       /* Expired server-side context — clearing locally is enough */
     }
+    setSessionId(`${getSessionId()}-${Date.now().toString(36)}`);
     setTurns([]);
     setResult(null);
     setLastQuery("");

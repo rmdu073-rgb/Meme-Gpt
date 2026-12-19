@@ -8,7 +8,7 @@ on:
 
 env:
   PYTHON_VERSION: "3.11"
-  NODE_VERSION: "20"
+  NODE_VERSION: "22"
 
 jobs:
   # ─────────────────────────────────────────
@@ -187,7 +187,4 @@ jobs:
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
         run: |
-          cd frontend
-          vercel --prod --yes --token "$VERCEL_TOKEN" \
-            -b VITE_API_URL=https://api.memegpt.com \
-            -e VITE_API_URL=https://api.memegpt.com
+          vercel --prod --yes --token "$VERCEL_TOKEN"

@@ -306,10 +306,10 @@ def get_trending_catalog(
         slug_val = m.slug or re.sub(r"[^\w\s-]", "", m.name.lower()).strip().replace(" ", "-")
         cats_list = m.categories_list() or ["general"]
 
-        gif_ref = m.gif_url or m.gif_ref or f"https://cdn.memegpt.com/memes/{slug_val}.gif"
-        img_ref = m.image_url or m.image_ref or f"https://cdn.memegpt.com/images/{slug_val}.png"
+        gif_ref = m.gif_url or m.gif_ref
+        img_ref = m.image_url or m.image_ref
         vid_ref = m.mp4_url or m.video_ref
-        thumb_ref = m.thumb_url or m.image_url or m.image_ref or m.gif_url or m.gif_ref or f"https://cdn.memegpt.com/thumbs/{slug_val}.webp"
+        thumb_ref = m.thumb_url or img_ref or gif_ref
 
         results.append({
             "id": m.id,

@@ -186,11 +186,18 @@ def get_trending_memes_paginated(
         slug_val = m.slug or re.sub(r"[^\w\s-]", "", m.name.lower()).strip().replace(" ", "-")
         trend_score = calculate_trending_score(m, db=db)
         
+        preview_url = (
+            getattr(m, "thumb_url", None)
+            or m.image_url
+            or m.image_ref
+            or getattr(m, "gif_url", None)
+            or m.gif_ref
+        )
         results.append({
             "id": m.id,
             "name": m.name,
             "slug": slug_val,
-            "preview_url": m.image_ref or f"https://cdn.memegpt.com/thumbs/{slug_val}.webp",
+            "preview_url": preview_url,
             "trending_score": trend_score,
             "view_count_24h": (m.usage_count or 0) * 3,
             "categories": [m.category] if m.category else ["general"],

@@ -31,9 +31,21 @@ _USER_STORAGE: Dict[str, Dict[str, Any]] = {}
 # the source of truth (the frontend keeps localStorage as an offline mirror).
 # Anchored to backend/ so the snapshot lands in the same place regardless of CWD.
 _BACKEND_DIR = Path(__file__).resolve().parent.parent.parent
-STORE_PATH = Path(os.getenv("FAVORITES_STORE_PATH", "./favorites_store.json")).expanduser()
-if not STORE_PATH.is_absolute():
-    STORE_PATH = (_BACKEND_DIR / STORE_PATH).resolve()
+
+
+def _default_store_path() -> Path:
+    import tempfile
+
+    env_path = os.getenv("FAVORITES_STORE_PATH")
+    if env_path:
+        p = Path(env_path).expanduser()
+        return p if p.is_absolute() else (_BACKEND_DIR / p).resolve()
+    if os.getenv("VERCEL") or os.getenv("VERCEL_ENV"):
+        return Path(tempfile.gettempdir()) / "memegpt_favorites_store.json"
+    return (_BACKEND_DIR / "favorites_store.json").resolve()
+
+
+STORE_PATH = _default_store_path()
 _HERMETIC_ENVIRONMENTS = {"test", "testing", "ci"}
 _STORE_LOADED = False
 

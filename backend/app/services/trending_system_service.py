@@ -123,7 +123,12 @@ def refresh_category_trending_cache(
                 "name": m.get("name"),
                 "slug": m.get("slug") or m.get("id"),
                 "category": m.get("category", "general"),
-                "preview_url": m.get("preview_url") or f"https://cdn.memegpt.com/thumbs/{m.get('id')}.webp",
+                "preview_url": (
+                    m.get("preview_url")
+                    or m.get("thumb_url")
+                    or m.get("image_url")
+                    or m.get("gif_url")
+                ),
                 "trending_score": score,
                 "tier": tier_info["tier"],
                 "tier_label": tier_info["label"],

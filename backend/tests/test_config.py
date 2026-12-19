@@ -16,7 +16,7 @@ def test_settings_load_core():
     """Verify core application configuration is correctly initialized."""
     settings = get_settings()
     assert settings.APP_NAME == "MemeGPT"
-    assert settings.APP_VERSION == "1.0.0"
+    assert settings.APP_VERSION == "2.0.0"
     assert isinstance(settings.DEBUG, bool)
     assert settings.DATABASE_URL.startswith("sqlite://") or settings.DATABASE_URL.startswith("postgresql://")
 

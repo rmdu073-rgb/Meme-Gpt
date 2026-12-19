@@ -15,6 +15,7 @@ import logging
 import os
 import math
 import hashlib
+import threading
 from typing import Optional, List, Dict, Any
 
 os.environ.setdefault("USE_TF", "0")
@@ -27,6 +28,8 @@ logger = logging.getLogger("memegpt.embedding")
 
 _text_model = None
 _emotion_pipeline = None
+_models_loaded = False
+_models_lock = threading.Lock()
 
 EMBEDDING_MODEL = getattr(settings, "EMBEDDING_MODEL", "all-MiniLM-L6-v2") or "all-MiniLM-L6-v2"
 EMOTION_MODEL = getattr(settings, "EMOTION_MODEL", "j-hartmann/emotion-english-distilroberta-base") or "j-hartmann/emotion-english-distilroberta-base"
@@ -114,49 +117,58 @@ def text_model_backend() -> str:
     return "sentence-transformers"
 
 
-def load_models():
+def load_models(force: bool = False):
     """Load ML models at startup. Called from main.py lifespan."""
-    global _text_model, _emotion_pipeline
-    try:
-        import torch
-        torch.set_num_threads(2)
-    except Exception:
-        pass
+    global _text_model, _emotion_pipeline, _models_loaded
+    if _models_loaded and not force:
+        return
+    with _models_lock:
+        if _models_loaded and not force:
+            return
+        try:
+            import torch
+            torch.set_num_threads(2)
+        except Exception:
+            pass
 
-    try:
-        os.makedirs(MODELS_CACHE_DIR, exist_ok=True)
-    except Exception:
-        pass
+        try:
+            os.makedirs(MODELS_CACHE_DIR, exist_ok=True)
+        except Exception:
+            pass
 
-    # Load sentence transformer for text embedding; fall back to the ONNX export
-    # when the torch stack is not installed (serverless / lean installs).
-    try:
-        from sentence_transformers import SentenceTransformer
-        _text_model = SentenceTransformer(
-            EMBEDDING_MODEL,
-            cache_folder=MODELS_CACHE_DIR
-        )
+        # Load sentence transformer for text embedding; fall back to the ONNX export
+        # when the torch stack is not installed (serverless / lean installs).
+        if _text_model is None or force:
+            try:
+                from sentence_transformers import SentenceTransformer
+                _text_model = SentenceTransformer(
+                    EMBEDDING_MODEL,
+                    cache_folder=MODELS_CACHE_DIR
+                )
 
-        logger.info(f"✅ Text embedding model loaded: {EMBEDDING_MODEL}")
-    except Exception as e:
-        logger.info(f"SentenceTransformer unavailable ({type(e).__name__}) — trying ONNX encoder")
-        load_onnx_text_model()
+                logger.info(f"✅ Text embedding model loaded: {EMBEDDING_MODEL}")
+            except Exception as e:
+                logger.info(f"SentenceTransformer unavailable ({type(e).__name__}) — trying ONNX encoder")
+                load_onnx_text_model()
 
-    # Load emotion classifier
-    try:
-        import importlib.util
-        if importlib.util.find_spec("transformers") is None:
-            raise ImportError("transformers not installed")
-        from transformers import pipeline
-        _emotion_pipeline = pipeline(
-            "text-classification",
-            model=EMOTION_MODEL,
-            top_k=None,
-            device=-1,  # CPU only
-        )
-        logger.info(f"✅ Emotion model loaded: {EMOTION_MODEL}")
-    except Exception as e:
-        logger.warning(f"Emotion model not loaded ({e}) — rule-based fallback active")
+        # Load emotion classifier
+        if _emotion_pipeline is None or force:
+            try:
+                import importlib.util
+                if importlib.util.find_spec("transformers") is None:
+                    raise ImportError("transformers not installed")
+                from transformers import pipeline
+                _emotion_pipeline = pipeline(
+                    "text-classification",
+                    model=EMOTION_MODEL,
+                    top_k=None,
+                    device=-1,  # CPU only
+                )
+                logger.info(f"✅ Emotion model loaded: {EMOTION_MODEL}")
+            except Exception as e:
+                logger.warning(f"Emotion model not loaded ({e}) — rule-based fallback active")
+
+        _models_loaded = True
 
     try:
         import gc

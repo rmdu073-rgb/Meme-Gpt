@@ -503,7 +503,7 @@ async def legacy_analyze(
     from app.api.v1.search import search_memes_endpoint
     req = SearchRequest(
         query=body.query,
-        format_preference=body.format_preference or body.formatPreference or "gif",
+        format_preference=body.format_preference or body.formatPreference or "any",
         limit=15
     )
     return await search_memes_endpoint(req, background_tasks, db)

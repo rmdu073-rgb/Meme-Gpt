@@ -53,6 +53,9 @@ export interface StatsResponse {
   totalUsage?: number;
   totalVotes?: number;
   avgLatencyMs?: number;
+  version?: string;
+  embeddingBackend?: string;
+  retrieval?: string;
   [key: string]: any;
 }
 

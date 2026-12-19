@@ -54,8 +54,13 @@ export function AdminTab({ onToast }: { onToast: (m: string) => void }) {
     try {
       const res = await api.getModerationQueue();
       setQueue(res.queue || []);
-    } catch {
-      onToast("Failed to fetch moderation queue");
+    } catch (err) {
+      const status = (err as { status?: number })?.status;
+      if (status === 401 || status === 403) {
+        setQueue([]);
+      } else {
+        onToast("Failed to fetch moderation queue");
+      }
     } finally {
       setLoadingQueue(false);
     }

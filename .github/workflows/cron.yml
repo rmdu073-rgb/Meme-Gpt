@@ -28,14 +28,30 @@ jobs:
     runs-on: ubuntu-latest
     if: github.event.schedule == '0 2 * * *' || github.event_name == 'workflow_dispatch'
     steps:
+      - name: Require DATABASE_URL and SECRET_KEY
+        id: check_db
+        run: |
+          if [ -n "${DATABASE_URL:-}" ] && [ -n "${SECRET_KEY:-}" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "schedule" ]; then
+            echo "::notice::DATABASE_URL/SECRET_KEY secrets are not configured — skipping scheduled backup."
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            test -n "${DATABASE_URL:-}" || { echo "::error::DATABASE_URL is not set"; exit 1; }
+            test -n "${SECRET_KEY:-}" || { echo "::error::SECRET_KEY is not set"; exit 1; }
+          fi
       - uses: actions/checkout@v4
+        if: steps.check_db.outputs.configured == 'true'
       - uses: actions/setup-python@v5
+        if: steps.check_db.outputs.configured == 'true'
         with:
           python-version: '3.11'
           cache: pip
           cache-dependency-path: backend/requirements.txt
-      - run: pip install -r backend/requirements.txt
+      - if: steps.check_db.outputs.configured == 'true'
+        run: pip install -r backend/requirements.txt
       - name: Create backup and sync offsite
+        if: steps.check_db.outputs.configured == 'true'
         run: python scripts/backup_manager.py --backup --upload-r2
         env:
           R2_BUCKET: ${{ secrets.R2_BUCKET }}
@@ -45,6 +61,7 @@ jobs:
           R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID || secrets.R2_ACCESS_KEY }}
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY || secrets.R2_SECRET_KEY }}
       - name: Upload backup artifact
+        if: steps.check_db.outputs.configured == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: db-backup

@@ -141,7 +141,12 @@ export function StatsTab() {
               <span style={{ fontWeight: 600, fontSize: "0.88rem" }}>FastAPI Backend</span>
               <span className="badge" style={{ backgroundColor: "rgba(16, 185, 129, 0.15)", color: "var(--accent-emerald)", border: "1px solid var(--accent-emerald)" }}>Active</span>
             </div>
-            <div style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>REST v2.0 • Port 8000</div>
+            <div style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>
+              REST v{stats?.version || "2.0.0"} •{" "}
+              {stats?.embeddingBackend
+                ? `${String(stats.embeddingBackend).toUpperCase()} Semantic`
+                : "FastAPI Serverless"}
+            </div>
           </div>
 
           {/* Service 2 */}
@@ -150,7 +155,13 @@ export function StatsTab() {
               <span style={{ fontWeight: 600, fontSize: "0.88rem" }}>Vector Engine</span>
               <span className="badge" style={{ backgroundColor: "rgba(16, 185, 129, 0.15)", color: "var(--accent-emerald)", border: "1px solid var(--accent-emerald)" }}>Online</span>
             </div>
-            <div style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>Qdrant / Cosine 384-dim</div>
+            <div style={{ fontSize: "0.76rem", color: "var(--text-muted)" }}>
+              {stats?.retrieval === "vector"
+                ? "Qdrant Vector ANN (384-dim)"
+                : stats?.embeddingBackend === "onnx"
+                ? "MiniLM ONNX Semantic (384-dim)"
+                : "Cosine Semantic (384-dim)"}
+            </div>
           </div>
 
           {/* Service 3 */}

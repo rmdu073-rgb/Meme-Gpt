@@ -3,7 +3,7 @@ MemeGPT User Profile & Preferences API
 Handles GET/PUT /api/v1/users/me and preferences
 """
 from typing import Optional, List
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
@@ -32,8 +32,7 @@ class UserProfileResponse(BaseModel):
     favourite_categories: List[str]
     created_at: Optional[str] = None
 
-    class Config:
-        from_attributes = True
+    model_config = ConfigDict(from_attributes=True)
 
 
 @router.get("/users/me", response_model=UserProfileResponse, summary="Get current user profile")

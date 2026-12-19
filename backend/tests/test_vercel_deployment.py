@@ -32,9 +32,9 @@ def test_vercel_requirements_under_bundle_budget():
         if line.strip() and not line.strip().startswith("#")
     ]
     joined = "\n".join(pkgs)
-    for heavy in ("torch", "transformers", "sentence-transformers", "scikit-learn", "numpy", "pytesseract"):
+    for heavy in ("torch", "transformers", "sentence-transformers", "scikit-learn", "pytesseract", "boto3", "apscheduler"):
         assert heavy not in joined, f"Heavy package {heavy} would exceed Vercel 250MB bundle limit"
-    for required in ("fastapi", "sqlalchemy", "psycopg2-binary", "httpx", "python-jose"):
+    for required in ("fastapi", "sqlalchemy", "psycopg2-binary", "httpx", "python-jose", "onnxruntime", "tokenizers", "numpy"):
         assert required in joined
 
 
