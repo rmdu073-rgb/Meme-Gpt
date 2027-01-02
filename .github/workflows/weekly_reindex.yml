@@ -55,7 +55,7 @@ jobs:
 
       - name: Cache HuggingFace models
         if: steps.check_secrets.outputs.configured == 'true'
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ./model_cache
           key: ${{ runner.os }}-hf-${{ env.EMBEDDING_MODEL }}-blip-clip
