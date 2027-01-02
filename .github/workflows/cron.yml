@@ -42,7 +42,7 @@ jobs:
           fi
       - uses: actions/checkout@v4
         if: steps.check_db.outputs.configured == 'true'
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: steps.check_db.outputs.configured == 'true'
         with:
           python-version: '3.11'
@@ -87,7 +87,7 @@ jobs:
           fi
       - uses: actions/checkout@v4
         if: steps.check_db.outputs.configured == 'true'
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: steps.check_db.outputs.configured == 'true'
         with:
           python-version: '3.11'
@@ -118,7 +118,7 @@ jobs:
           fi
       - uses: actions/checkout@v4
         if: steps.check_db.outputs.configured == 'true'
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: steps.check_db.outputs.configured == 'true'
         with:
           python-version: '3.11'
@@ -149,7 +149,7 @@ jobs:
           fi
       - uses: actions/checkout@v4
         if: steps.check_db.outputs.configured == 'true'
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: steps.check_db.outputs.configured == 'true'
         with:
           python-version: '3.11'
@@ -180,7 +180,7 @@ jobs:
           fi
       - uses: actions/checkout@v4
         if: steps.check_db.outputs.configured == 'true'
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: steps.check_db.outputs.configured == 'true'
         with:
           python-version: '3.11'
@@ -211,7 +211,7 @@ jobs:
           fi
       - uses: actions/checkout@v4
         if: steps.check_db.outputs.configured == 'true'
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         if: steps.check_db.outputs.configured == 'true'
         with:
           python-version: '3.11'
