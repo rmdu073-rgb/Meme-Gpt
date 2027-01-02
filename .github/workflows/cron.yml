@@ -40,7 +40,7 @@ jobs:
             test -n "${DATABASE_URL:-}" || { echo "::error::DATABASE_URL is not set"; exit 1; }
             test -n "${SECRET_KEY:-}" || { echo "::error::SECRET_KEY is not set"; exit 1; }
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.check_db.outputs.configured == 'true'
       - uses: actions/setup-python@v5
         if: steps.check_db.outputs.configured == 'true'
@@ -85,7 +85,7 @@ jobs:
             echo "::error::DATABASE_URL is not set"
             exit 1
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.check_db.outputs.configured == 'true'
       - uses: actions/setup-python@v5
         if: steps.check_db.outputs.configured == 'true'
@@ -116,7 +116,7 @@ jobs:
             echo "::error::DATABASE_URL is not set"
             exit 1
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.check_db.outputs.configured == 'true'
       - uses: actions/setup-python@v5
         if: steps.check_db.outputs.configured == 'true'
@@ -147,7 +147,7 @@ jobs:
             echo "::error::DATABASE_URL is not set"
             exit 1
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.check_db.outputs.configured == 'true'
       - uses: actions/setup-python@v5
         if: steps.check_db.outputs.configured == 'true'
@@ -178,7 +178,7 @@ jobs:
             echo "::error::DATABASE_URL is not set"
             exit 1
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.check_db.outputs.configured == 'true'
       - uses: actions/setup-python@v5
         if: steps.check_db.outputs.configured == 'true'
@@ -209,7 +209,7 @@ jobs:
             echo "::error::DATABASE_URL is not set"
             exit 1
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.check_db.outputs.configured == 'true'
       - uses: actions/setup-python@v5
         if: steps.check_db.outputs.configured == 'true'
